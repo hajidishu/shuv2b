@@ -246,6 +246,15 @@ class ServerService
                 }
             }
             $server = $v2node[$key]->toArray();
+            if ($server['protocol'] === 'vmess') {
+                // Legacy VMess exporters use camelCase; build aliases only after removing private TLS fields.
+                $tls = $server['tls_settings'] ?? [];
+                $server['tlsSettings'] = array_merge($tls, [
+                    'serverName' => $tls['server_name'] ?? $tls['serverName'] ?? '',
+                    'allowInsecure' => $tls['allow_insecure'] ?? $tls['allowInsecure'] ?? 0,
+                ]);
+                $server['networkSettings'] = $server['network_settings'] ?? [];
+            }
             if ($server['protocol'] === 'naive') $server = NaiveSettings::publicNode($server);
             if ($server['protocol'] === 'mieru') $server = MieruSettings::publicNode($server);
             $servers[] = $server;

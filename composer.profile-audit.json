@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "recorded_on": "2026-11-16",
+  "recorded_on": "2026-11-27",
   "compatibility_baseline_only": true,
-  "notice": "Legacy Laravel 8 compatibility baseline, not a security approval. Remaining Laravel/Flysystem advisories are not fixed by dependency packaging; framework migration is pending. Published Symfony components use security release 5.4.56. No Composer security policy is disabled on deployed sites.",
+  "notice": "Legacy Laravel 8 compatibility baseline, not a security approval. Remaining Laravel/Flysystem advisories are not fixed by dependency packaging; framework migration is pending. Published Symfony components use security release 5.4.56, with HTTP Foundation, HTTP Kernel and Routing updated to 5.4.57 for the November 25 advisories. No Composer security policy is disabled on deployed sites.",
   "reviews": {
     "PKSA-yxbx-3c9s-cjt9": {
       "package": "laravel/framework",

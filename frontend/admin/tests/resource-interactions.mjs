@@ -25,7 +25,8 @@ try {
   assert.deepEqual(await selected.locator('button').allTextContents(),['取消选择']);
   await page.locator('.table-toolbar').getByRole('button',{name:'操作',exact:true}).hover();
   const menu=page.locator('.ant-dropdown:visible');await menu.getByText('发送邮件',{exact:true}).waitFor();
-  assert.deepEqual(await menu.locator('.ant-dropdown-menu-item').allTextContents(),['导出CSV','发送邮件','批量封禁','批量删除']);
+  await menu.hover();
+  assert.deepEqual(await menu.evaluate(node=>Array.from(node.querySelectorAll('.ant-dropdown-menu-item'),item=>item.innerText.trim())),['导出CSV','发送邮件','批量封禁','批量删除']);
   await page.mouse.move(750,200);await menu.waitFor({state:'hidden'});await selected.getByRole('button',{name:'取消选择'}).click();await selected.waitFor({state:'hidden'});
  });
  await check('legacy-string-plan-ids-show-labels-and-save-without-reselection',async()=>{

@@ -337,13 +337,7 @@ class Helper
                 $config['sid'] = $tlsSettings['short_id'] ?? '';
             }
         }
-        if (!empty($tlsSettings['ech'])) {
-            if ($tlsSettings['ech'] === 'cloudflare') {
-                $config['ech'] = 'cloudflare-ech.com+https://doh.pub/dns-query';
-            } elseif ($tlsSettings['ech'] === 'custom' && !empty($tlsSettings['ech_config'])) {
-                $config['ech'] = is_array($tlsSettings['ech_config']) ? $tlsSettings['ech_config'][0] : $tlsSettings['ech_config'];
-            }
-        }
+        if ($ech = Ech::uri($tlsSettings)) $config['ech'] = $ech;
         if (isset($server['encryption']) && $server['encryption'] == 'mlkem768x25519plus') {
             $encSettings = $server['encryption_settings'];
             $enc = 'mlkem768x25519plus.' . ($encSettings['mode'] ?? 'native') . '.' . ($encSettings['rtt'] ?? '1rtt');
@@ -385,13 +379,7 @@ class Helper
                 }
             }
         }
-        if (!empty($tlsSettings['ech'])) {
-            if ($tlsSettings['ech'] === 'cloudflare') {
-                $config['ech'] = 'cloudflare-ech.com+https://doh.pub/dns-query';
-            } elseif ($tlsSettings['ech'] === 'custom' && !empty($tlsSettings['ech_config'])) {
-                $config['ech'] = is_array($tlsSettings['ech_config']) ? $tlsSettings['ech_config'][0] : $tlsSettings['ech_config'];
-            }
-        }
+        if ($ech = Ech::uri($tlsSettings)) $config['ech'] = $ech;
         $query = http_build_query($config);
         return "trojan://{$password}@" . self::formatHost($server['host']) . ":{$server['port']}?{$query}#". rawurlencode($server['name']) . "\r\n";
     }
@@ -437,6 +425,7 @@ class Helper
         $sni = rawurlencode($tlsSettings['server_name'] ?? '');
         $pcs = $tlsSettings['pinned_peer_cert_sha256'] ?? '';
         $uri = "hysteria2://{$password}@{$remote}:{$firstPort}/?insecure={$insecure}&sni={$sni}&pcs={$pcs}";
+        if ($ech = Ech::uri($tlsSettings)) $uri .= '&ech=' . rawurlencode($ech);
 
         if (isset($server['obfs']) && isset($server['obfs_password'])) {
             $obfs_password = rawurlencode($server['obfs_password']);
@@ -497,6 +486,7 @@ class Helper
         if (isset($server['network']) && isset($server['network_settings'])) {
             self::configureNetworkSettings($server, $config);
         }
+        if ($ech = Ech::uri($tlsSettings)) $config['ech'] = $ech;
         $query = http_build_query($config);
         return "anytls://{$password}@{$remote}:{$port}/?{$query}#{$name}\r\n";
     }
@@ -531,8 +521,8 @@ class Helper
         // ECHConfig = version(0xfe0d) + length + data
         $echConfig = pack('n', 0xfe0d) . pack('n', strlen($configData)) . $configData;
 
-        // ECHConfigList for client (no outer length prefix, per Go crypto/tls)
-        $echConfigList = $echConfig;
+        // ECHConfigList is a uint16-length-prefixed vector of ECHConfig entries.
+        $echConfigList = pack('n', strlen($echConfig)) . $echConfig;
 
         // MarshalECHKeys for server: length-prefixed configs + key entries
         $echKeys = pack('n', strlen($echConfig)) . $echConfig;

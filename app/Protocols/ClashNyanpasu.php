@@ -3,6 +3,7 @@
 namespace App\Protocols;
 
 use App\Utils\Helper;
+use App\Utils\Ech;
 use Symfony\Component\Yaml\Yaml;
 
 class ClashNyanpasu
@@ -181,19 +182,7 @@ class ClashNyanpasu
                     $array['skip-cert-verify'] = ($tlsSettings['allowInsecure'] ? true : false);
                 if (isset($tlsSettings['serverName']) && !empty($tlsSettings['serverName']))
                     $array['servername'] = $tlsSettings['serverName'];
-                if (!empty($tlsSettings['ech'])) {
-                    if ($tlsSettings['ech'] === 'cloudflare') {
-                        $array['ech-opts'] = [
-                            'enable' => true,
-                            'query-server-name' => 'cloudflare-ech.com'
-                        ];
-                    } elseif ($tlsSettings['ech'] === 'custom' && !empty($tlsSettings['ech_config'])) {
-                        $array['ech-opts'] = [
-                            'enable' => true,
-                            'config' => is_array($tlsSettings['ech_config']) ? $tlsSettings['ech_config'] : [$tlsSettings['ech_config']]
-                        ];
-                    }
-                }
+                if ($ech = Ech::clash($tlsSettings)) $array['ech-opts'] = $ech;
             }
         }
         $network = $server['network'] ?? null;
@@ -267,19 +256,7 @@ class ClashNyanpasu
                    $array['reality-opts']['short-id'] = $tlsSettings['short_id'];
                    $array['reality-opts']['support-x25519mlkem768'] = true;
                 }
-                if (!empty($tlsSettings['ech'])) {
-                    if ($tlsSettings['ech'] === 'cloudflare') {
-                        $array['ech-opts'] = [
-                            'enable' => true,
-                            'query-server-name' => 'cloudflare-ech.com'
-                        ];
-                    } elseif ($tlsSettings['ech'] === 'custom' && !empty($tlsSettings['ech_config'])) {
-                        $array['ech-opts'] = [
-                            'enable' => true,
-                            'config' => is_array($tlsSettings['ech_config']) ? $tlsSettings['ech_config'] : [$tlsSettings['ech_config']]
-                        ];
-                    }
-                }
+                if ($ech = Ech::clash($tlsSettings)) $array['ech-opts'] = $ech;
             }
         }
 
@@ -372,19 +349,7 @@ class ClashNyanpasu
         $tlsSettings = $server['tls_settings'] ?? [];
         $array['sni'] = $server['server_name'] ?? ($tlsSettings['server_name'] ?? '');
         $array['skip-cert-verify'] = ($server['allow_insecure'] ?? ($tlsSettings['allow_insecure'] ?? 0)) == 1 ? true : false;
-        if (!empty($tlsSettings['ech'])) {
-            if ($tlsSettings['ech'] === 'cloudflare') {
-                $array['ech-opts'] = [
-                    'enable' => true,
-                    'query-server-name' => 'cloudflare-ech.com'
-                ];
-            } elseif ($tlsSettings['ech'] === 'custom' && !empty($tlsSettings['ech_config'])) {
-                $array['ech-opts'] = [
-                    'enable' => true,
-                    'config' => is_array($tlsSettings['ech_config']) ? $tlsSettings['ech_config'] : [$tlsSettings['ech_config']]
-                ];
-            }
-        }
+        if ($ech = Ech::clash($tlsSettings)) $array['ech-opts'] = $ech;
         return $array;
     }
 

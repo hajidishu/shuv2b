@@ -10,7 +10,7 @@ class ExternalNodeFormats
         $format = class_basename($formatter);
         $basic = ['tcp','ws','grpc']; $uri = ['tcp','ws','grpc','http','httpupgrade','xhttp'];
         $networks = ['vmess'=>$uri,'vless'=>$uri,'trojan'=>$basic];
-        if (in_array($format,['Clash','ClashMeta','ClashVerge','ClashNyanpasu','Stash','Singbox','SingboxOld'],true)) {
+        if (in_array($format,['Clash','ClashMeta','ClashVerge','ClashNyanpasu','Stash','Singbox','SingboxOld','NekoBox'],true)) {
             $networks = ['vmess'=>$basic,'vless'=>$basic,'trojan'=>$basic];
             if ($format === 'Clash') $networks['vless'] = [];
             if (in_array($format,['ClashMeta','ClashVerge','ClashNyanpasu'],true)) $networks['vless'][] = 'xhttp';

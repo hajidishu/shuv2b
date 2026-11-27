@@ -25,6 +25,8 @@ jobs:
           coverage: none
       - name: Check legacy dependency recovery with real Composer
         run: php tests/dependency-update.php "$(command -v composer)"
+      - name: Check ECH subscription encodings and client exporters
+        run: php tests/ech.php
       - name: Check published profile manifests, locks and advisory baseline
         run: |
           php tests/composer-advisories.php

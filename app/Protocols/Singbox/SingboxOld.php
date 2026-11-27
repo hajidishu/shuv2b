@@ -2,6 +2,7 @@
 namespace App\Protocols\Singbox;
 
 use App\Utils\Helper;
+use App\Utils\Ech;
 
 class SingboxOld
 {
@@ -180,7 +181,7 @@ class SingboxOld
         }
 
         if (isset($server['_external_auth']) && empty($array['transport'])) unset($array['transport']);
-        return $array;
+        return Ech::applySingbox($array, $server['tls_settings'] ?? $server['tlsSettings'] ?? []);
     }
 
     protected function buildVless($password, $server)
@@ -245,7 +246,7 @@ class SingboxOld
             }
         }
 
-        return $array;
+        return Ech::applySingbox($array, $server['tls_settings'] ?? $server['tlsSettings'] ?? []);
     }
 
     protected function buildTrojan($password, $server) 
@@ -282,7 +283,7 @@ class SingboxOld
             }
         };
 
-        return $array;
+        return Ech::applySingbox($array, $server['tls_settings'] ?? $server['tlsSettings'] ?? []);
     }
 
     protected function buildTuic($password, $server)
@@ -348,7 +349,7 @@ class SingboxOld
             }
         }
 
-        return $array;
+        return Ech::applySingbox($array, $server['tls_settings'] ?? $server['tlsSettings'] ?? []);
     }
 
     protected function buildHysteria2($password, $server, $user)
@@ -372,6 +373,6 @@ class SingboxOld
             $array['obfs']['type'] = $server['obfs'];
             $array['obfs']['password'] = $server['obfs_password'];
         }
-        return $array;
+        return Ech::applySingbox($array, $server['tls_settings'] ?? $server['tlsSettings'] ?? []);
     }
 }

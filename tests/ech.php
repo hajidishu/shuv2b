@@ -104,4 +104,22 @@ foreach ($proxies as $proxy) {
     check(strpos(json_encode($proxy), 'fixture-private-never-export') === false, 'NekoBox leaked private settings');
 }
 check(invoke($exporter, 'loadConfig') === ['outbounds'=>[]], 'NekoBox must not import panel DNS/routing templates');
+
+foreach (['tcp','ws','grpc','httpupgrade','xhttp'] as $network) {
+    $vmess=$node; $vmess['protocol']='vmess'; $vmess['network']=$network;
+    $vmess['network_settings']=['path'=>'/fixture?ed=2048','serviceName'=>'fixture-grpc','headers'=>['Host'=>'ws.example.test']];
+    foreach (['custom','cloudflare'] as $mode) {
+        $vmess['tls_settings'] += ['ech'=>$mode,'ech_config'=>$bare];
+        $vmess['tls_settings']['ech']=$mode;
+        $link=trim(base64_decode((new App\Protocols\V2rayN($user,[$vmess]))->handle()));
+        check(strpos($link,'vmess://'.$uuid.'@')===0, 'v2rayN ECH VMess must use its supported standard URI importer');
+        parse_str(parse_url($link,PHP_URL_QUERY),$query);
+        check($query['ech']===App\Utils\Ech::uri($vmess['tls_settings']), 'v2rayN standard VMess lost ECH');
+        check($query['type']===$network && $query['sni']==='inner.example.test', 'VMess transport or inner SNI changed');
+        if($network==='ws') check($query['path']==='/fixture?ed=2048' && $query['host']==='ws.example.test', 'WebSocket parameters were corrupted');
+        if($network==='grpc') check($query['serviceName']==='fixture-grpc', 'gRPC service name changed');
+        $legacy=trim(base64_decode((new App\Protocols\V2rayNG($user,[$vmess]))->handle()));
+        check(strpos($legacy,'@')===false && json_decode(base64_decode(substr($legacy,8)),true)['id']===$uuid, 'Other clients must retain their original VMess JSON format');
+    }
+}
 echo "PASS $checks ECH encoding and exporter checks\n";

@@ -4,6 +4,7 @@ namespace App\Protocols;
 
 
 use App\Utils\Helper;
+use App\Utils\Ech;
 
 class V2rayN
 {
@@ -22,7 +23,12 @@ class V2rayN
         $uri = '';
 
         foreach ($this->servers as $server) {
-            $uri .= \App\Services\LeakProbeService::renderedValue($server, Helper::buildUri($this->user['uuid'], $server, $this->user['id'] ?? null));
+            $settings = $server['tls_settings'] ?? $server['tlsSettings'] ?? [];
+            // Its legacy VMess JSON importer drops ECH; ResolveStdVmess reads the shared URI query instead.
+            $standardVmess = ($server['protocol'] ?? $server['type']) === 'vmess' && !empty($server['tls']) && Ech::uri($settings);
+            $link = $standardVmess ? Helper::buildVmessUri($this->user['uuid'], $server, true)
+                : Helper::buildUri($this->user['uuid'], $server, $this->user['id'] ?? null);
+            $uri .= \App\Services\LeakProbeService::renderedValue($server, $link);
         }
         return base64_encode($uri);
     }

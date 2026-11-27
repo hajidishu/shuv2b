@@ -235,7 +235,7 @@ class Helper
         return $uri."#{$name}\r\n";
     }
 
-    public static function buildVmessUri($uuid, $server)
+    public static function buildVmessUri($uuid, $server, $standard = false)
     {
         $uuid = \App\Services\ExternalNodeSettings::auth($server, 'uuid', $uuid);
         $config = [
@@ -305,6 +305,14 @@ class Helper
                 break;
         }
 
+        if ($standard) {
+            $query = ['type' => $network, 'security' => $config['tls'], 'sni' => $config['sni'] ?? '',
+                'fp' => $config['fp'], 'allowInsecure' => $config['allowInsecure'] ?? 0, 'pcs' => $config['pcs'] ?? ''];
+            $server['network_settings'] = $networkSettings;
+            self::configureNetworkSettings($server, $query);
+            if ($ech = Ech::uri($tlsSettings ?? [])) $query['ech'] = $ech;
+            return self::buildUriString('vmess', $uuid, $server, self::encodeURIComponent($server['name']), $query);
+        }
         return "vmess://" . base64_encode(json_encode($config)) . "\r\n";
     }
 

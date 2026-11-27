@@ -40,16 +40,21 @@ class EchSubscriptionTest extends DatabaseTestCase
             ['sing-box', 'fixture-client', 'SingboxOld'],
             [null, 'sing-box 1.11.15', 'SingboxOld'],
             [null, 'sing-box 1.12.12', 'Singbox'],
+            [null, 'NekoBox/Android/1.4.2 (Prefer ClashMeta Format)', 'NekoBox', 'vmess'],
+            ['v2rayn', 'fixture-client', 'V2rayN', 'vmess'],
+            ['sing-box', 'fixture-client', 'SingboxOld', 'vmess'],
+            [null, 'sing-box 1.11.15', 'SingboxOld', 'vmess'],
+            [null, 'sing-box 1.12.12', 'Singbox', 'vmess'],
         ];
     }
 
     /** @dataProvider clients */
-    public function testStoredLegacyEchReachesTheSelectedClientWithoutChangingNodeKeys($flag, $agent, $format): void
+    public function testStoredLegacyEchReachesTheSelectedClientWithoutChangingNodeKeys($flag, $agent, $format, $protocol = 'vless'): void
     {
         $pair = Helper::generateEchKeyPair('public.example.test');
         $legacy = base64_encode(substr(base64_decode($pair['ech_config']), 2));
         $payload = ['group_id'=>[1], 'name'=>'Legacy ECH node', 'host'=>'node.example.test', 'port'=>443,
-            'server_port'=>443, 'protocol'=>'vless', 'network'=>'tcp', 'tls'=>1, 'flow'=>'', 'rate'=>1, 'show'=>1, 'sort'=>1,
+            'server_port'=>443, 'protocol'=>$protocol, 'network'=>'tcp', 'tls'=>1, 'flow'=>'', 'rate'=>1, 'show'=>1, 'sort'=>1,
             'disable_sni'=>0, 'zero_rtt_handshake'=>0, 'tls_settings'=>['server_name'=>'inner.example.test',
                 'ech'=>'custom', 'ech_server_name'=>'public.example.test', 'ech_config'=>$legacy, 'ech_key'=>$pair['ech_key'],
                 'private_key'=>'fixture-private-never-export', 'dns_env'=>'fixture-private-never-export']];
@@ -69,13 +74,14 @@ class EchSubscriptionTest extends DatabaseTestCase
             $this->assertCount(2, $links);
             parse_str(parse_url($links[0], PHP_URL_QUERY), $query);
             $this->assertSame($pair['ech_config'], $query['ech']);
-            parse_str(parse_url($links[1], PHP_URL_QUERY), $plain);
+            if ($protocol === 'vmess') $plain=json_decode(base64_decode(substr($links[1], 8)), true);
+            else parse_str(parse_url($links[1], PHP_URL_QUERY), $plain);
             $this->assertArrayNotHasKey('ech', $plain);
             $body=base64_decode($response);
         } else {
             $body=$response->getContent(); $config=json_decode($body, true);
             if (is_string($config)) $config=json_decode($config, true);
-            $nodes=array_values(array_filter($config['outbounds'], fn($node) => $node['type']==='vless'));
+            $nodes=array_values(array_filter($config['outbounds'], fn($node) => $node['type']===$protocol));
             $this->assertCount(2, $nodes);
             $this->assertTrue($nodes[0]['tls']['ech']['enabled']);
             $pem=implode("\n", $nodes[0]['tls']['ech']['config']);

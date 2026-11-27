@@ -12,7 +12,7 @@ class Singbox
     private $config;
     private $version;
 
-    public function __construct($user, $servers, array $options = null)
+    public function __construct($user, $servers, ?array $options = null)
     {
         $this->user = $user;
         $this->servers = $servers;
@@ -192,7 +192,7 @@ class Singbox
             if (isset($grpcSettings['serviceName'])) $array['transport']['service_name'] = $grpcSettings['serviceName'];
         }
 
-        if (isset($server['_external_auth']) && empty($array['transport'])) unset($array['transport']);
+        if (empty($array['transport'])) unset($array['transport']);
         return Ech::applySingbox($array, $server['tls_settings'] ?? $server['tlsSettings'] ?? []);
     }
 

@@ -45,6 +45,8 @@ class EchSubscriptionTest extends DatabaseTestCase
             ['sing-box', 'fixture-client', 'SingboxOld', 'vmess'],
             [null, 'sing-box 1.11.15', 'SingboxOld', 'vmess'],
             [null, 'sing-box 1.12.12', 'Singbox', 'vmess'],
+            [null, 'NekoBox/PC/4.0.1 (Prefer ClashMeta Format)', 'NekoBoxDesktop'],
+            [null, 'NekoBox/PC/4.0.1 (Prefer ClashMeta Format)', 'NekoBoxDesktop', 'vmess'],
         ];
     }
 
@@ -65,11 +67,32 @@ class EchSubscriptionTest extends DatabaseTestCase
         $payload['name']='Other permission group'; $payload['group_id']=[2];
         (new V2nodeController())->save(Request::create('/', 'POST', $payload));
         $user = $this->user(['group_id'=>1, 'transfer_enable'=>1024, 'uuid'=>'00000000-0000-4000-8000-000000000001']);
+        if ($protocol === 'vmess') {
+            $public=(new \App\Services\ServerService())->getAvailableV2node($user);
+            $this->assertSame('inner.example.test', $public[0]['tlsSettings']['serverName']);
+            $this->assertArrayNotHasKey('ech_key', $public[0]['tlsSettings']);
+            $this->assertArrayNotHasKey('private_key', $public[0]['tlsSettings']);
+            $this->assertArrayNotHasKey('dns_env', $public[0]['tlsSettings']);
+        }
         $request = Request::create('/api/v1/client/subscribe', 'GET', $flag === null ? [] : ['flag'=>$flag], [], [], ['HTTP_USER_AGENT'=>$agent]);
         $request->user=$user;
         $response=(new ClientController())->subscribe($request);
         $this->assertSame($format, $request->attributes->get('subscription_audit_format'));
-        if (is_string($response)) {
+        if ($format === 'NekoBoxDesktop') {
+            $links=explode("\r\n", trim(base64_decode($response)));
+            $this->assertCount(2, $links);
+            $nodes=[];
+            foreach ($links as $link) {
+                $this->assertStringStartsWith('nekoray://custom#', $link);
+                $bean=json_decode(base64_decode(strtr(parse_url($link, PHP_URL_FRAGMENT), '-_', '+/')), true);
+                $this->assertSame('internal', $bean['core']);
+                $nodes[]=json_decode($bean['cs'], true);
+            }
+            $this->assertTrue($nodes[0]['tls']['ech']['enabled']);
+            $this->assertStringContainsString($pair['ech_config'], str_replace("\n", '', implode("\n", $nodes[0]['tls']['ech']['config'])));
+            $this->assertArrayNotHasKey('ech', $nodes[1]['tls']);
+            $body=json_encode($nodes);
+        } elseif (is_string($response)) {
             $links=explode("\r\n", trim(base64_decode($response)));
             $this->assertCount(2, $links);
             parse_str(parse_url($links[0], PHP_URL_QUERY), $query);

@@ -88,6 +88,8 @@ foreach ([App\Protocols\Singbox\Singbox::class, App\Protocols\Singbox\SingboxOld
     $plain = $node; $plain['tls']=0; $plain['tls_settings']['ech']='cloudflare';
     check(!isset(invoke($exporter, 'buildVless', $uuid, $plain)['tls']), 'Non-TLS nodes must stay non-TLS');
     check($proxy['uuid'] === $uuid && $proxy['transport']['path'] === '/fixture', 'Credentials or transport changed');
+    $tcp=$node; $tcp['network']='tcp';
+    check(!isset(invoke($exporter,'buildVmess',$uuid,$tcp)['transport']), 'VMess TCP must omit transport rather than emit an empty JSON array');
 }
 
 $nekoNodes = [];
@@ -104,6 +106,24 @@ foreach ($proxies as $proxy) {
     check(strpos(json_encode($proxy), 'fixture-private-never-export') === false, 'NekoBox leaked private settings');
 }
 check(invoke($exporter, 'loadConfig') === ['outbounds'=>[]], 'NekoBox must not import panel DNS/routing templates');
+
+$desktopNodes=$nekoNodes;
+foreach ($desktopNodes as &$desktopNode) if ($desktopNode['protocol']==='hysteria2') $desktopNode['port']='8000-9000';
+unset($desktopNode);
+$desktop=base64_decode((new App\Protocols\NekoBoxDesktop($user,$desktopNodes))->handle());
+$links=explode("\r\n",trim($desktop));
+check(count($links)===4, 'The legacy desktop core must not receive unsupported AnyTLS nodes');
+foreach ($links as $link) {
+    check(strpos($link,'nekoray://custom#')===0, 'Desktop RawUpdater needs native custom share links, not an outbounds JSON document');
+    $bean=json_decode(base64_decode(strtr(parse_url($link,PHP_URL_FRAGMENT),'-_','+/')),true);
+    check($bean['_v']===0 && $bean['core']==='internal', 'Desktop CustomBean type changed');
+    $proxy=json_decode($bean['cs'],true);
+    check(unpem(implode("\n",$proxy['tls']['ech']['config']))===$bytes, 'Desktop custom node lost ECH');
+    if ($proxy['type']==='hysteria2') {
+        check($proxy['server_port']===8000 && $proxy['hop_ports']==='8000-9000' && $proxy['hop_interval']===10, 'Desktop must use its bundled core hop_ports format');
+        check(!isset($proxy['server_ports']), 'Desktop must not receive newer-core server_ports');
+    }
+}
 
 foreach (['tcp','ws','grpc','httpupgrade','xhttp'] as $network) {
     $vmess=$node; $vmess['protocol']='vmess'; $vmess['network']=$network;

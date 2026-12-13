@@ -1,8 +1,57 @@
 {
   "schema": 1,
-  "recorded_on": "2026-11-27",
+  "recorded_on": "2026-12-13",
   "compatibility_baseline_only": true,
-  "notice": "Legacy Laravel 8 compatibility baseline, not a security approval. Remaining Laravel/Flysystem advisories are not fixed by dependency packaging; framework migration is pending. Published Symfony components use security release 5.4.56, with HTTP Foundation, HTTP Kernel and Routing updated to 5.4.57 for the November 25 advisories. No Composer security policy is disabled on deployed sites.",
+  "notice": "The legacy Laravel 8 runtime still has unresolved Laravel, Carbon and Flysystem advisories. The accepted risks below apply only to the listed releases while the framework upgrade is pending. Composer audit remains enabled.",
+  "accepted_risks": {
+    "laravel/framework": {
+      "locked_version": "v8.83.29",
+      "locked_source_reference": "d841a226a50c715431952a10260ba4fac9e91cc4",
+      "reason": "Temporary Laravel 8 compatibility pending the framework upgrade. High severity advisories PKSA-7567-ypy7-f3yn and PKSA-273f-gxck-7gpy remain unresolved.",
+      "advisories": [
+        "PKSA-t3j2-z489-s8s7",
+        "PKSA-3hwq-8887-7jyg",
+        "PKSA-5dj2-fd25-jhbd",
+        "PKSA-wc5q-4dzj-9kcd",
+        "PKSA-xdzw-wz88-g4fr",
+        "PKSA-h3t8-9js4-fnmt",
+        "PKSA-8xww-thk8-8pd2",
+        "PKSA-72qz-99bg-gc1h",
+        "PKSA-9k58-88tz-n56v",
+        "PKSA-7567-ypy7-f3yn",
+        "PKSA-sgm8-1xcp-bj7c",
+        "PKSA-ckqv-7yzv-gvdp",
+        "PKSA-sr9t-nhyt-2gqs",
+        "PKSA-16fm-tg19-kz9f",
+        "PKSA-4zx3-v5y3-4kd2",
+        "PKSA-c3qv-pyjx-rn63",
+        "PKSA-zqv1-wb2k-m778",
+        "PKSA-nrwf-drgv-dtyn",
+        "PKSA-3x2y-3rbt-8qtd",
+        "PKSA-zz6c-99qn-3hnd",
+        "PKSA-2jm5-zg8t-gmsk",
+        "PKSA-qvhs-ry2j-51w5",
+        "PKSA-nbbk-znnv-3y2b",
+        "PKSA-ttj4-387d-f4dg",
+        "PKSA-z7tc-rpn4-1cc2",
+        "PKSA-6gnv-zb3x-x4nv",
+        "PKSA-xggw-63vc-6cjz",
+        "PKSA-273f-gxck-7gpy",
+        "PKSA-7fhc-d1t3-wccc",
+        "PKSA-4wqj-2k6d-zyg3",
+        "PKSA-gzfy-jkc7-87gz"
+      ]
+    },
+    "nesbot/carbon": {
+      "locked_version": "2.73.0",
+      "locked_source_reference": "9228ce90e1035ff2f0db84b40ec2e023ed802075",
+      "reason": "Laravel 8 requires Carbon 2. Upgrade both packages together and retire these exceptions.",
+      "advisories": [
+        "PKSA-f7y1-63y2-26n7",
+        "PKSA-4m8w-st5d-6d84"
+      ]
+    }
+  },
   "reviews": {
     "PKSA-yxbx-3c9s-cjt9": {
       "package": "laravel/framework",

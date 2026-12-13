@@ -29,6 +29,26 @@ foreach (['fpm','fpm-php80','webman'] as $profile) {
     foreach ($changed['packages'] as &$package) if ($package['name'] === 'laravel/framework') $package['source']['reference'] = str_repeat('0', 40);
     unset($package);
     $check($profile . ': same-version source replacement requires review', $advisories, $baseline, $changed, $profile, false);
+    foreach (['laravel/framework' => 31, 'nesbot/carbon' => 2] as $name => $expected) {
+        $ids = $baseline['accepted_risks'][$name]['advisories'];
+        $audit = [$name => array_map(fn ($value) => ['advisoryId' => $value], $ids)];
+        if (count(array_unique($ids)) !== $expected ||
+            CheckComposerProfiles::checkAdvisories($audit, $baseline, $lock, $profile) !== $expected) {
+            throw new RuntimeException('Unexpected accepted risk list for ' . $name);
+        }
+        $index = array_search($name, array_column($lock['packages'], 'name'), true);
+        $changed = $lock;
+        $changed['packages'][$index]['version'] = '99.0.0';
+        $check("$profile $name version change", $audit, $baseline, $changed, $profile, false);
+        foreach (['source', 'dist'] as $key) {
+            $changed = $lock;
+            $changed['packages'][$index][$key]['reference'] = str_repeat('0', 40);
+            $check("$profile $name $key change", $audit, $baseline, $changed, $profile, false);
+        }
+        $check("$profile $name wrong package", ['unrelated/fixture' => $audit[$name]], $baseline, $lock, $profile, false);
+        $audit[$name][] = ['advisoryId' => 'PKSA-fixture-new'];
+        $check("$profile $name additional advisory", $audit, $baseline, $lock, $profile, false);
+    }
 }
 $check('unknown advisory remains blocked', ['laravel/framework'=>[['advisoryId'=>'PKSA-fixture-unknown']]], $baseline, $lock, $profile, false);
 $check('review cannot cover another package', ['unrelated/fixture'=>[['advisoryId'=>$id]]], $baseline, $lock, $profile, false);

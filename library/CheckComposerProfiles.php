@@ -6,21 +6,34 @@ namespace Library;
 /** CI/maintainer check: generated manifests, fresh locks and advisory changes. */
 final class CheckComposerProfiles
 {
-    public static function checkAdvisories(array $advisories, array $baseline, array $lock, string $profile): void
+    private static function matchesLock(array $record, array $locked): bool
+    {
+        return isset($record['locked_version'], $record['locked_source_reference'], $locked['version'], $locked['source']['reference'])
+            && $record['locked_version'] === $locked['version']
+            && $record['locked_source_reference'] === $locked['source']['reference'];
+    }
+
+    public static function checkAdvisories(array $advisories, array $baseline, array $lock, string $profile): int
     {
         $packages = array_column($lock['packages'], null, 'name');
+        $accepted = 0;
         foreach ($advisories as $package => $entries) foreach ($entries as $entry) {
             $id = $entry['advisoryId'];
             if (in_array($id, $baseline['profiles'][$profile]['advisories'][$package] ?? [], true)) continue;
             $review = $baseline['reviews'][$id] ?? [];
             $locked = $packages[$package] ?? [];
-            // A non-applicability review expires when either the package version
-            // or its exact source changes; it is not an advisory-ID exemption.
             if (($review['assessment'] ?? '') === 'not_applicable_to_locked_version' && ($review['package'] ?? '') === $package &&
-                isset($review['locked_version'], $review['locked_source_reference'], $locked['version'], $locked['source']['reference']) &&
-                $review['locked_version'] === $locked['version'] && $review['locked_source_reference'] === $locked['source']['reference']) continue;
+                self::matchesLock($review, $locked)) continue;
+            // Accepted risks remain unresolved and must be reviewed again on upgrade.
+            $risk = $baseline['accepted_risks'][$package] ?? [];
+            if (isset($baseline['profiles'][$profile]) && in_array($id, $risk['advisories'] ?? [], true)
+                && self::matchesLock($risk, $locked) && ($locked['dist']['reference'] ?? null) === $risk['locked_source_reference']) {
+                $accepted++;
+                continue;
+            }
             throw new \RuntimeException('Unreviewed security advisory: ' . $profile . ' ' . $package . ' ' . $id);
         }
+        return $accepted;
     }
 
     public static function main(string $root, string $composer): void
@@ -42,9 +55,9 @@ final class CheckComposerProfiles
             fclose($pipes[0]); $out = stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]); fclose($pipes[1]); fclose($pipes[2]); $status = proc_close($process);
             $audit = json_decode($out, true);
             if (!is_array($audit) || !isset($audit['advisories'])) throw new \RuntimeException('Audit did not complete for ' . $name . ': ' . $err);
-            self::checkAdvisories($audit['advisories'], $baseline, $lock, $name);
+            $accepted = self::checkAdvisories($audit['advisories'], $baseline, $lock, $name);
             foreach ($audit['abandoned'] ?? [] as $package => $replacement) if (!array_key_exists($package, $baseline['profiles'][$name]['abandoned'])) throw new \RuntimeException('Newly abandoned dependency: ' . $package);
-            echo $name, ": lock matches manifest; known legacy advisories remain recorded.\n";
+            echo $name, ": lock matches manifest. Unresolved advisories accepted for this exact lock: ", $accepted, "\n";
         }
     }
 }

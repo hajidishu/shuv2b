@@ -4,19 +4,32 @@
     "name": "antd"
   },
   "index.html": {
-    "file": "assets/index-DuiAOzsu.js",
+    "file": "assets/index-DjGJRkfh.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
     "imports": [
       "_antd-BspagSAe.js"
     ],
+    "dynamicImports": [
+      "src/OxriftYamlInput.tsx"
+    ],
     "css": [
-      "assets/index-tROobhu8.css"
+      "assets/index-BegR0OsJ.css"
     ],
     "assets": [
       "assets/simple-line-icons-D0KobG-u.woff2",
       "assets/fa-solid-BiazUjGD.woff2"
+    ]
+  },
+  "src/OxriftYamlInput.tsx": {
+    "file": "assets/OxriftYamlInput-C-hBoByI.js",
+    "name": "OxriftYamlInput",
+    "src": "src/OxriftYamlInput.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_antd-BspagSAe.js"
     ]
   },
   "src/assets/icons/fa-solid.woff2": {

@@ -176,6 +176,7 @@ class Helper
 
     public static function buildUri($uuid, $server, $userId = null)
     {
+        if (!\App\Services\V2nodeTransport::supportsSubscription($server, 'General')) return '';
         if ($server['type'] == 'v2node') {
             $server['type'] = $server['protocol'];
         } 
@@ -288,7 +289,7 @@ class Helper
                 if (isset($networkSettings['seed'])) {
                     $config['path'] = $networkSettings['seed'];
                 }
-                $config['type'] = $networkSettings['header']['type'] ?? 'none';
+                $config['type'] = self::kcpHeader($networkSettings);
                 break;
 
             case 'http':
@@ -346,19 +347,25 @@ class Helper
             }
         }
         if ($ech = Ech::uri($tlsSettings)) $config['ech'] = $ech;
-        if (isset($server['encryption']) && $server['encryption'] == 'mlkem768x25519plus') {
+        $config['encryption'] = self::vlessEncryption($server);
+
+        self::configureNetworkSettings($server, $config);
+
+        return self::buildUriString('vless', $uuid, $server, $name, $config);
+    }
+
+    public static function vlessEncryption(array $server): string
+    {
+        if (($server['encryption'] ?? null) === 'mlkem768x25519plus') {
             $encSettings = $server['encryption_settings'];
             $enc = 'mlkem768x25519plus.' . ($encSettings['mode'] ?? 'native') . '.' . ($encSettings['rtt'] ?? '1rtt');
             if (isset($encSettings['client_padding']) && !empty($encSettings['client_padding'])) {
                 $enc .= '.' . $encSettings['client_padding'];
             }
             $enc .= '.' . ($encSettings['password'] ?? '');
-            $config['encryption'] = $enc;
+            return $enc;
         }
-
-        self::configureNetworkSettings($server, $config);
-
-        return self::buildUriString('vless', $uuid, $server, $name, $config);
+        return 'none';
     }
 
     public static function buildTrojanUri($password, $server)
@@ -595,10 +602,19 @@ class Helper
 
     public static function configureKcpSettings($settings, &$config)
     {
-        $config['headerType'] = $settings['header']['type'] ?? 'none';
+        $config['headerType'] = self::kcpHeader($settings);
         if (isset($settings['seed'])) {
             $config['seed'] = $settings['seed'];
         }
+        if (($settings['mode'] ?? null) === 'legacy' && isset($settings['mtu'])) {
+            $config['mtu'] = $settings['mtu'];
+        }
+    }
+
+    private static function kcpHeader(array $settings): string
+    {
+        $header = $settings['header'] ?? null;
+        return is_string($header) ? str_replace('_', '-', $header) : ($header['type'] ?? 'none');
     }
 
     public static function configureHttpupgradeSettings($settings, &$config)

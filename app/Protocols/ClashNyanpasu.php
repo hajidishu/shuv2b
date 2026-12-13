@@ -186,6 +186,9 @@ class ClashNyanpasu
             }
         }
         $network = $server['network'] ?? null;
+        if ($network === 'kcp' && ($server['network_settings']['mode'] ?? null) === 'legacy') {
+            $array += \App\Services\V2nodeTransport::mihomoMkcp($server);
+        }
         if ($network === 'tcp') {
             $tcpSettings = $server['networkSettings'] ?? ($server['network_settings'] ?? []);
             if (isset($tcpSettings['header']['type']) && $tcpSettings['header']['type'] == 'http') {

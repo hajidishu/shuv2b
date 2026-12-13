@@ -25,7 +25,7 @@ class BatchController extends Controller
         'up_mbps', 'down_mbps', 'obfs_password', 'disable_sni', 'udp_relay_mode',
         'zero_rtt_handshake', 'congestion_control', 'tls_settings', 'flow',
         'encryption', 'encryption_settings', 'padding_scheme', 'listen_ip',
-        'protocol', 'trusted_x_forwarded_for',
+        'protocol', 'trusted_x_forwarded_for', 'trusted_proxies',
     ];
 
     public function execute(Request $request)

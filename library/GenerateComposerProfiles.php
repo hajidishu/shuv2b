@@ -7,8 +7,10 @@ final class GenerateComposerProfiles
 {
     public static function manifests(array $common): array
     {
-        // TODO(security): assess/backport remaining Laravel 8 fixes. The common
-        // YAML constraint permits legacy adoption; published locks use patched YAML 5.4.
+        // TODO(security): Upgrade Laravel 8 to Laravel 13 and Carbon 2 to a patched
+        // Carbon 3 release. Update the PHP matrix and Horizon, rebuild all runtime
+        // locks and remove the corresponding risks from composer.profile-audit.json.
+        // The common YAML constraint permits legacy adoption. Published locks use YAML 5.4.
         // Compatibility locks do not restore framework security support.
         $fpm = $common;
         $fpm['require']['php'] = '^8.1';

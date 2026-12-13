@@ -6,7 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Protocols\General;
 use App\Protocols\Singbox\Singbox;
 use App\Protocols\Singbox\SingboxOld;
-use App\Protocols\ClashMeta;
+use App\Protocols\Xray\Mkcp;
+use App\Services\ExternalNodeFormats;
 use App\Services\ServerService;
 use App\Services\UserService;
 use App\Utils\Helper;
@@ -19,6 +20,7 @@ class ClientController extends Controller
         $userAgent = (string)$request->userAgent();
         $flag = $request->input('flag') ?? $userAgent;
         $flag = strtolower($flag);
+        $xray = $request->input('flag') === 'xray';
         if (strpos($flag, 'mihomo') !== false) $flag = 'meta';
         $user = $request->user;
         // account not expired and is not banned.
@@ -27,14 +29,17 @@ class ClientController extends Controller
             $serverService = new ServerService();
             $servers = $serverService->getAvailableServers($user);
             $servers = array_merge($servers, \App\Services\ExternalNodeSettings::available($user));
+            if ($xray) {
+                return $this->renderSubscription($request, new Mkcp($user, $servers, $request->query('node_id')));
+            }
             if($flag) {
                 if (strpos($flag, 'sing') === false) {
-                    $this->setSubscribeInfoToServers($servers, $user);
                     foreach (array_reverse(glob(app_path('Protocols') . '/*.php')) as $file) {
-                        $file = 'App\\Protocols\\' . basename($file, '.php');
-                        $class = new $file($user, \App\Services\ExternalNodeFormats::filter($servers, $file));
-                        if (strpos($flag, $class->flag) !== false) {
-                            return $this->renderSubscription($request, $class);
+                        $formatter = 'App\\Protocols\\' . basename($file, '.php');
+                        if (strpos($flag, get_class_vars($formatter)['flag']) !== false) {
+                            $filtered = ExternalNodeFormats::filter($servers, $formatter);
+                            $this->setSubscribeInfoToServers($filtered, $user);
+                            return $this->renderSubscription($request, new $formatter($user, $filtered));
                         }
                     }
                 }
@@ -48,15 +53,16 @@ class ClientController extends Controller
                         }
                     }
                     if (!is_null($version) && version_compare($version, '1.12.0', '>=')) {
-                        $class = new Singbox($user, \App\Services\ExternalNodeFormats::filter($servers, Singbox::class), ['version' => $version]);
+                        $class = new Singbox($user, ExternalNodeFormats::filter($servers, Singbox::class), ['version' => $version]);
                     } else {
-                        $class = new SingboxOld($user, \App\Services\ExternalNodeFormats::filter($servers, SingboxOld::class), ['version' => $version]);
+                        $class = new SingboxOld($user, ExternalNodeFormats::filter($servers, SingboxOld::class), ['version' => $version]);
                     }
                     return $this->renderSubscription($request, $class);
                 }
             }
-            $class = new General($user, $servers);
-            return $this->renderSubscription($request, $class);
+            $servers = ExternalNodeFormats::filter($servers, General::class);
+            if ($flag) $this->setSubscribeInfoToServers($servers, $user);
+            return $this->renderSubscription($request, new General($user, $servers));
         }
     }
 

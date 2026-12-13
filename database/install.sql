@@ -290,6 +290,9 @@ DROP TABLE IF EXISTS `v2_server_route`;
 CREATE TABLE `v2_server_route` (
                                    `id` int(11) NOT NULL AUTO_INCREMENT,
                                    `remarks` varchar(255) NOT NULL,
+                                   `format` varchar(16) NOT NULL DEFAULT 'xray',
+                                   `native_config` longtext DEFAULT NULL,
+                                   `native_config_yaml` longtext DEFAULT NULL,
                                    `match` text NOT NULL,
                                    `action` varchar(11) NOT NULL,
                                    `action_value` text DEFAULT NULL,
@@ -467,6 +470,7 @@ CREATE TABLE `v2_server_v2node` (
                                     `network` varchar(11) NOT NULL COMMENT '传输类型',
                                     `network_settings` text COMMENT '传输配置',
                                     `trusted_x_forwarded_for` varchar(255) DEFAULT NULL COMMENT '信任的x-forwarded-for头部',
+                                    `trusted_proxies` text DEFAULT NULL COMMENT 'Oxrift 可信代理 IP / CIDR',
                                     `encryption` varchar(64) DEFAULT NULL COMMENT 'vless加密',
                                     `encryption_settings` text COMMENT 'vless加密配置',
                                     `disable_sni` tinyint(1) NOT NULL DEFAULT '0' COMMENT 'tuic禁用sni',

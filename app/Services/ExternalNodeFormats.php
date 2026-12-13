@@ -21,6 +21,7 @@ class ExternalNodeFormats
             if ($format === 'Surge' || $format === 'Surfboard') $networks['vless'] = [];
         }
         return array_values(array_filter($servers, function ($server) use ($format,$networks) {
+            if (!V2nodeTransport::supportsSubscription($server, $format)) return false;
             if (!isset($server['_external_auth'])) return true;
             $protocol = $server['type']; $network = $server['network'] ?? 'tcp';
             if (isset($networks[$protocol]) && !in_array($network,$networks[$protocol],true)) return false;

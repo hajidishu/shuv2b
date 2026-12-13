@@ -25,12 +25,15 @@ class MysqlLoggerHandler extends AbstractProcessingHandler
                     'trace' => $exception->getTraceAsString(),
                 ];
             }
-            $record['request_data'] = request()->all() ??[];
+            $request = request();
+            $record['request_data'] = $request->except('native_config');
             $log = [
                 'title' => $record['message'],
                 'level' => $record['level_name'],
                 'host' => $record['request_host'] ?? request()->getSchemeAndHttpHost(),
-                'uri' => $record['request_uri'] ?? request()->getRequestUri(),
+                'uri' => $request->query('native_config') !== null
+                    ? $request->getBaseUrl() . $request->getPathInfo()
+                    : ($record['request_uri'] ?? $request->getRequestUri()),
                 'method' => $record['request_method'] ?? request()->getMethod(),
                 'ip' => request()->getClientIp(),
                 'data' => json_encode($record['request_data']) ,

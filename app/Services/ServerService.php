@@ -246,6 +246,10 @@ class ServerService
                 }
             }
             $server = $v2node[$key]->toArray();
+            unset($server['trusted_proxies']);
+            if ($server['protocol'] === 'tuic' && isset($server['network_settings'])) {
+                $server['network_settings'] = V2nodeTransport::withoutBrutal($server['network_settings']);
+            }
             if ($server['protocol'] === 'vmess') {
                 // Legacy VMess exporters use camelCase; build aliases only after removing private TLS fields.
                 $tls = $server['tls_settings'] ?? [];
@@ -504,19 +508,42 @@ class ServerService
         return $servers;
     }
 
-    public function getRoutes(array $routeIds)
+    public function getRoutingConfig($nodeId, array $routeIds, string $format = ServerRoute::XRAY, bool $includeDns = false): array
     {
-        $routeIds = array_map('intval', $routeIds);
-        $order = implode(',', $routeIds);
-        $routes = ServerRoute::select(['id', 'match', 'action', 'action_value'])
-            ->whereIn('id', $routeIds)
-            ->orderByRaw("FIELD(id, $order)")
-            ->get();
-        foreach ($routes as $k => $route) {
-            $array = json_decode($route->match, true);
-            if (is_array($array)) $routes[$k]['match'] = $array;
+        if (!$routeIds) return [];
+
+        $routeIds = array_unique(array_map('intval', $routeIds));
+        $assigned = ServerRoute::whereIn('id', $routeIds)->get();
+        if ($format === ServerRoute::XRAY && $assigned->isEmpty()) {
+            return ['routes' => []];
         }
-        return $routes;
+        $routes = $assigned->where('format', $format)->keyBy('id');
+        if ($routes->isEmpty()) {
+            abort(response()->json(['message' => "Node {$nodeId}: no {$format} routing configuration is assigned."], 409));
+        }
+        if ($format === ServerRoute::OXRIFT) {
+            try {
+                $response = clone OxriftRouteComposition::fromRoutes($routeIds, $routes);
+            } catch (\InvalidArgumentException $error) {
+                abort(response()->json(['message' => $error->getMessage()], 409));
+            }
+            if (!$includeDns) unset($response->dns);
+            return ['oxrift_routing' => $response];
+        }
+
+        $result = [];
+        foreach ($routeIds as $id) {
+            $route = $routes->get($id);
+            if (!$route) continue;
+            $match = json_decode($route->match, true);
+            $result[] = [
+                'id' => $route->id,
+                'match' => is_array($match) ? $match : $route->match,
+                'action' => $route->action,
+                'action_value' => $route->action_value,
+            ];
+        }
+        return ['routes' => $result];
     }
 
     public function getServer($serverId, $serverType)

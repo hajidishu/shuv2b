@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useState, useRef } from "react";
 import {
     Alert,
     App,
@@ -25,6 +25,17 @@ import KnowledgeInput from "./KnowledgeInput";
 import DateInput from "./DateInput";
 import { QuestionCircleOutlined } from "@ant-design/icons";
 import { UserLink, OrderLink, NodeLink, ResourceLink } from "./navigation";
+
+const OxriftYamlInput = lazy(() => import("./OxriftYamlInput"));
+
+function OxriftYamlField(props: React.ComponentProps<typeof OxriftYamlInput>) {
+    return (
+        <Suspense fallback={<Spin size="small" />}>
+            <OxriftYamlInput {...props} />
+        </Suspense>
+    );
+}
+
 export function useResource(path: string, params: Row = {}, enabled = true) {
     const [response, setResponse] = useState<Row>({ data: [] });
     const [loading, setLoading] = useState(false);
@@ -350,6 +361,9 @@ function JsonInput({
         const next = { ...parsed };
         if (value === undefined || value === "") delete next[key];
         else next[key] = value;
+        if (field.discardHiddenNested)
+            for (const item of field.nested ?? [])
+                if (item.when && !item.when(next)) delete next[item.key];
         onChange?.(JSON.stringify(next, null, 2));
     };
     if (field.inlineObfs)
@@ -431,6 +445,7 @@ function JsonInput({
                         }
                     />
                 )}
+                {field.configStyle && field.help && <p>{field.help}</p>}
                 {field.nested && (
                     <div className="nested-grid">
                         {field.nested
@@ -445,9 +460,7 @@ function JsonInput({
                                                 parsed?.[n.key] === true ||
                                                 Number(parsed?.[n.key]) === 1
                                             }
-                                            onChange={(v) =>
-                                                update(n.key, v ? 1 : 0)
-                                            }
+                                            onChange={(v) => update(n.key, n.key === "acceptProxyProtocol" ? v : Number(v))}
                                         />
                                     ) : n.kind === "select" ? (
                                         <Select
@@ -494,6 +507,7 @@ function JsonInput({
                             ))}
                     </div>
                 )}
+                {field.drawerFields && <Fields fields={field.drawerFields} />}
                 <h4 className="json-section-title">JSON 配置</h4>
                 <Input.TextArea
                     aria-label={field.label + " JSON"}
@@ -617,6 +631,9 @@ export function Fields({
                         break;
                     case "markdown":
                         input = <KnowledgeInput />;
+                        break;
+                    case "oxrift-yaml":
+                        input = <OxriftYamlField />;
                         break;
                     case "lines":
                     case "textarea":
@@ -777,7 +794,7 @@ export function Fields({
                         rules={rules}
                         className={
                             settings && f.kind === "switch" ? "settings-switch-field" :
-                            ["json", "textarea", "html"].includes(f.kind ?? "")
+                            ["json", "textarea", "html", "oxrift-yaml"].includes(f.kind ?? "")
                                 ? "full-width"
                                 : ""
                         }

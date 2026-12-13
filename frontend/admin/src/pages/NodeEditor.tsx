@@ -8,17 +8,24 @@ import {
     payloadValues,
 } from "../components";
 import { nodeFields, mieruDefaults } from "../schema/nodes";
-import { nodeEditorFields, nodeSubmissionFields } from "../schema/node-editor";
+import {
+    mkcpDefaults,
+    mkcpProtocols,
+    nodeEditorFields,
+    nodeSubmissionFields,
+} from "../schema/node-editor";
 import type { Row } from "../types";
 import { referenceValue } from "../domain.mjs";
 
 export default function NodeEditor({
     node,
+    cloudflare = [],
     references,
     save,
     close,
 }: {
     node: Row;
+    cloudflare?: string[];
     references: Row;
     save: (values: Row) => Promise<void>;
     close: () => void;
@@ -32,6 +39,10 @@ export default function NodeEditor({
         [groupBusy, setGroupBusy] = useState(false),
         [groups, setGroups] = useState<Row[]>();
     const defaults = displayValues(nodeFields(node.type), node);
+    if (node.type === "v2node" && node.protocol === "tuic") {
+        defaults.brutal_mbps = node.network_settings?.brutal_mbps;
+        defaults.tuic_brutal = defaults.brutal_mbps != null;
+    }
     if (
         node.type === "mieru" ||
         (node.type === "v2node" && node.protocol === "mieru")
@@ -42,16 +53,32 @@ export default function NodeEditor({
     if (!node.id) {
         defaults.port = node.port;
         defaults.server_port = node.server_port;
-        if (node.type === "v2node") defaults.protocol = node.protocol;
+        if (node.type === "v2node") {
+            defaults.trusted_proxies = cloudflare.join("\n");
+            defaults.protocol = node.protocol;
+            if (["trojan", "tuic", "hysteria2", "anytls"].includes(node.protocol))
+                defaults.tls = 1;
+        }
         if (node.type === "shadowsocks")
             defaults.cipher = node.cipher ?? "chacha20-ietf-poly1305";
         if (node.type === "hysteria") defaults.version = node.version ?? 1;
         if (["v2node", "tuic"].includes(node.type))
             defaults.congestion_control = node.congestion_control ?? "cubic";
     }
-    const values = Form.useWatch([], form) ?? defaults;
+    const values = Form.useWatch([], { form, preserve: true }) ?? defaults;
     const context = { ...defaults, ...values };
     const fields = nodeEditorFields(node.type, context);
+    const submissionFields = nodeSubmissionFields(fields);
+    const proxies = submissionFields.find((f) => f.key === "trusted_proxies");
+    if (proxies && cloudflare.length)
+        proxies.labelAction = {
+            label: "添加 Cloudflare 网段",
+            onClick: () => {
+                const current = String(form.getFieldValue("trusted_proxies") ?? "")
+                    .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+                form.setFieldValue("trusted_proxies", [...new Set([...current, ...cloudflare])].join("\n"));
+            },
+        };
     const groupField = fields.find((f) => f.key === "group_id");
     if (groupField)
         groupField.labelAction = {
@@ -63,7 +90,18 @@ export default function NodeEditor({
         setBusy(true);
         setError("");
         try {
-            const payload = payloadValues(nodeSubmissionFields(fields), v);
+            // The protocol drawer unmounts on close. Read its preserved values through the active schema.
+            const payload = payloadValues(submissionFields, form.getFieldsValue(true));
+            if (node.type === "v2node" && context.protocol === "tuic") {
+                const settings = {
+                    ...(node.protocol === "tuic" ? node.network_settings : {}),
+                };
+                if (v.tuic_brutal) settings.brutal_mbps = v.brutal_mbps ?? null;
+                else delete settings.brutal_mbps;
+                payload.network_settings = Object.keys(settings).length ? settings : null;
+                delete payload.tuic_brutal;
+                delete payload.brutal_mbps;
+            }
             if (
                 node.type === "mieru" ||
                 (node.type === "v2node" && context.protocol === "mieru")
@@ -90,14 +128,20 @@ export default function NodeEditor({
             await save(payload);
             close();
         } catch (e) {
-            setError((e as Error).message);
-            if (e instanceof ApiError)
+            if (e instanceof ApiError) {
+                const networkError = Object.entries(e.fields).find(([name]) =>
+                    name.startsWith("network_settings.") || name === "trusted_proxies" || name === "trusted_x_forwarded_for",
+                );
+                setError(networkError?.[1]?.[0] ?? e.message);
                 form.setFields(
                     Object.entries(e.fields).map(([name, errors]) => ({
-                        name,
+                        name: name === "network_settings.brutal_mbps"
+                            ? "brutal_mbps"
+                            : name,
                         errors: errors as string[],
                     })),
                 );
+            } else setError((e as Error).message);
         } finally {
             setBusy(false);
         }
@@ -133,7 +177,30 @@ export default function NodeEditor({
                 layout="vertical"
                 onFinish={submit}
                 onValuesChange={(changed) => {
+                    if (node.type === "v2node" && changed.network === "kcp") {
+                        form.setFieldValue("network_settings", JSON.stringify(mkcpDefaults));
+                        if (Number(form.getFieldValue("tls")) === 2)
+                            form.setFieldValue("tls", 1);
+                    } else if (
+                        node.type === "v2node" &&
+                        context.network === "kcp" &&
+                        "network" in changed
+                    ) {
+                        form.setFieldValue("network_settings", null);
+                    }
                     if (changed.protocol) {
+                        if (node.type === "v2node" && previousProtocol.current === "tuic")
+                            form.setFieldsValue({
+                                tuic_brutal: false,
+                                brutal_mbps: undefined,
+                                network_settings: null,
+                            });
+                        if (
+                            node.type === "v2node" &&
+                            form.getFieldValue("network") === "kcp" &&
+                            !mkcpProtocols.includes(changed.protocol)
+                        )
+                            form.setFieldsValue({ network: "tcp", network_settings: null });
                         if (
                             previousProtocol.current === "mieru" &&
                             changed.protocol !== "mieru"
@@ -185,7 +252,7 @@ export default function NodeEditor({
                             changed.protocol === "tuic" ||
                             changed.protocol === "hysteria2" ||
                             (changed.protocol === "trojan" &&
-                                !["tcp", "ws", "grpc"].includes(
+                                !["tcp", "ws", "grpc", "kcp"].includes(
                                     form.getFieldValue("network"),
                                 ))
                         )

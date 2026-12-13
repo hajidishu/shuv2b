@@ -19,7 +19,7 @@ import {
     useReferences,
     useResource,
 } from "../components";
-import { labels, resourceSchemas } from "../schema/resources";
+import { labels, resourceSchemas, routeFormats } from "../schema/resources";
 import type { Row } from "../types";
 import PlanEditor from "./PlanEditor";
 import CardEditor from "./CardEditor";
@@ -66,7 +66,6 @@ export default function Resources({ path }: { path: string }) {
     );
     const editorFields = (values: Row) =>
         schema.fields
-            .filter((field) => !field.when || field.when(values))
             .map((field) => {
                 let extra: Partial<typeof field> = {};
                 if (field.key === "value") {
@@ -177,7 +176,10 @@ export default function Resources({ path }: { path: string }) {
                 };
             });
     const open = async (row: Row) => {
-        if (schema.detail) {
+        if (path === "/server/route" && row.format === "oxrift-v1") {
+            const { data } = await api("/server/route/fetch", { id: row.id });
+            setEditing({ ...data, native_config: data.native_config_yaml });
+        } else if (schema.detail) {
             const res = await api(schema.base + "/fetch", { id: row.id });
             setEditing(res.data);
         } else setEditing(row);
@@ -217,7 +219,9 @@ export default function Resources({ path }: { path: string }) {
                 payload,
                 schema.base.slice(1) + "-generated.csv",
             );
-        } else await api(schema.save, payload, "POST");
+        } else {
+            await api(schema.save, payload, "POST");
+        }
         act.message.success("保存成功");
         resource.reload();
     };
@@ -379,7 +383,14 @@ export default function Resources({ path }: { path: string }) {
                                             )?.name ?? "—"}
                                         </ResourceLink>
                                     );
+                                if (key === "format") {
+                                    const label = routeFormats.find(format => format.value === v)?.label ?? routeFormats[0].label;
+                                    return <Tag color={v === "oxrift-v1" ? "blue" : undefined}>{label}</Tag>;
+                                }
                                 if (key === "match_count") {
+                                    if (r.format === "oxrift-v1") {
+                                        return ["outbounds", "geodata"].includes(r.section) ? "—" : r.match_count + " 条规则";
+                                    }
                                     const count = Array.isArray(r.match)
                                         ? r.match.length
                                         : String(r.match ?? "")
@@ -388,6 +399,11 @@ export default function Resources({ path }: { path: string }) {
                                     return count
                                         ? `匹配 ${count} 条规则`
                                         : "无规则时默认";
+                                }
+                                if (key === "action" && r.format === "oxrift-v1") {
+                                    const sections: Record<string, string> = { routing: "路由", dns: "DNS", outbounds: "出站", geodata: "Geo 数据" };
+                                    const section = sections[r.section] ?? "组合配置";
+                                    return r.default_outbound ? section + " · 默认出站 " + r.default_outbound : section;
                                 }
                                 if (key === "action")
                                     return routeActions[String(v)] ?? v ?? "—";

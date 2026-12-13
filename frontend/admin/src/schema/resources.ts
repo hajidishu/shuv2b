@@ -7,6 +7,10 @@ const f = (
     kind: Field["kind"] = "text",
     extra: Partial<Field> = {},
 ): Field => ({ key, label, kind, ...extra });
+export const routeFormats = [
+    { value: "xray", label: "Xray（原版 v2node）" },
+    { value: "oxrift-v1", label: "Oxrift" },
+];
 export const planFields: Field[] = [
     f("name", "订阅名称", "text", { required: true }),
     f("group_id", "权限组", "select", { required: true, reference: "groups" }),
@@ -233,9 +237,20 @@ export const resourceSchemas: Record<
         base: "/server/route",
         save: "/server/route/save",
         fields: [
+            f("format", "路由格式", "select", {
+                required: true,
+                default: "xray",
+                options: routeFormats,
+            }),
             f("remarks", "备注", "text", {
                 required: true,
                 placeholder: "请输入备注",
+            }),
+            f("native_config", "Oxrift 路由配置（YAML）", "oxrift-yaml", {
+                required: true,
+                default: "routing:\n  rules: []",
+                help: "可单独填写 dns、routing、outbounds 或 geodata，也可组合填写。嗅探配置写在 routing.sniff 下。节点按路由组所选顺序合并规则。",
+                when: (values) => values.format === "oxrift-v1",
             }),
             f("match", "匹配值", "lines", {
                 help: "填写域名、IP、端口或协议匹配值；默认出站不需要匹配规则。",
@@ -245,12 +260,13 @@ export const resourceSchemas: Record<
                     label: "路由规则参考",
                     href: "https://xtls.github.io/config/routing.html#ruleobject",
                 },
-                when: (values) => values.action !== "default_out",
+                when: (values) => values.format !== "oxrift-v1" && values.action !== "default_out",
             }),
             f("action", "动作", "select", {
                 required: true,
                 default: "block",
                 placeholder: "请选择动作",
+                when: (values) => values.format !== "oxrift-v1",
                 options: [
                     ["block", "禁止访问(域名目标)"],
                     ["block_ip", "禁止访问(IP目标)"],
@@ -272,12 +288,12 @@ export const resourceSchemas: Record<
                     href: "https://xtls.github.io/config/outbound.html",
                 },
                 when: (values) =>
-                    ["dns", "route", "route_ip", "default_out"].includes(
+                    values.format !== "oxrift-v1" && ["dns", "route", "route_ip", "default_out"].includes(
                         String(values.action),
                     ),
             }),
         ],
-        columns: ["id", "remarks", "match_count", "action"],
+        columns: ["id", "remarks", "format", "match_count", "action"],
     },
     "/notice": {
         title: "公告管理",
@@ -400,6 +416,7 @@ export const labels: Record<string, string> = {
     show: "显示",
     renew: "续费",
     remarks: "备注",
+    format: "格式",
     match: "匹配值",
     action: "动作",
     action_value: "动作值",

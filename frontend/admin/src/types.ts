@@ -10,6 +10,7 @@ export type Field = {
         | "gb"
         | "date"
         | "textarea"
+        | "oxrift-yaml"
         | "html"
         | "markdown"
         | "lines"
@@ -33,9 +34,11 @@ export type Field = {
     addonBefore?: string | null;
     addonAfter?: string;
     config?: Field;
+    drawerFields?: Field[];
     drawerWidth?: string | number;
     configStyle?: boolean;
     inlineObfs?: boolean;
+    discardHiddenNested?: boolean;
     jsonDefaults?: Row;
     labelAction?: { label: string; onClick: () => void };
     helpLink?: { label: string; href: string };

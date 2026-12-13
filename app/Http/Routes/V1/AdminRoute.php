@@ -38,6 +38,7 @@ class AdminRoute
             $router->post('/server/group/external/sort', 'V1\\Admin\\Server\\ExternalController@sort');
             $router->get ('/server/route/fetch', 'V1\\Admin\\Server\\RouteController@fetch');
             $router->post('/server/route/save', 'V1\\Admin\\Server\\RouteController@save');
+            $router->post('/server/route/diagnose', 'V1\\Admin\\Server\\RouteController@diagnose');
             $router->post('/server/route/drop', 'V1\\Admin\\Server\\RouteController@drop');
             $router->get ('/server/manage/getNodes', 'V1\\Admin\\Server\\ManageController@getNodes');
             $router->post('/server/manage/batch', 'V1\\Admin\\Server\\BatchController@execute');

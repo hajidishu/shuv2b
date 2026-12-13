@@ -501,6 +501,10 @@
 .node-config-editor .nested-grid .ant-switch {
     width: 44px;
 }
+.node-config-editor .form-grid {
+    display: block;
+    margin-top: 16px;
+}
 .payment-modal .ant-modal-content {
     padding: 0;
     border-radius: 4px;

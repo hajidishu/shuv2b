@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\V2\Server;
 
 use App\Http\Controllers\Controller;
+use App\Models\ServerRoute;
 use App\Services\ServerService;
+use App\Services\V2nodeTransport;
 use Illuminate\Http\Request;
 use App\Utils\Helper;
 
@@ -52,6 +54,30 @@ class ServerController extends Controller
     // 后端获取配置
     public function config(Request $request)
     {
+        $format = $request->input('routing_format', ServerRoute::XRAY);
+        if (!in_array($format, [ServerRoute::XRAY, ServerRoute::OXRIFT], true)) {
+            return response()->json(['message' => 'Supported routing formats: xray, oxrift-v1.'], 400);
+        }
+        $includeDns = $request->input('dns_format') === ServerRoute::OXRIFT;
+        if ($format === ServerRoute::OXRIFT && $request->exists('dns_format') && !$includeDns) {
+            return response()->json(['message' => 'Supported DNS format: oxrift-v1.'], 400);
+        }
+        if (V2nodeTransport::isMkcp($this->nodeInfo->network) &&
+            $request->input('mkcp_format') !== V2nodeTransport::OXRIFT_FORMAT) {
+            return response()->json(['message' => 'This mKCP node requires mkcp_format=oxrift-v1.'], 422);
+        }
+
+        $tlsSettings = $this->nodeInfo->tls_settings;
+        if ($format === ServerRoute::XRAY) {
+            // The original Go decoder expects these two fields as JSON strings.
+            foreach (['reject_unknown_sni', 'xver'] as $field) {
+                $value = $tlsSettings[$field] ?? null;
+                if (is_scalar($value)) {
+                    $tlsSettings[$field] = (string)(is_bool($value) ? (int)$value : $value);
+                }
+            }
+        }
+
         $response = [
             'listen_ip' => $this->nodeInfo->listen_ip,
             'server_port' => $this->nodeInfo->server_port,
@@ -60,7 +86,7 @@ class ServerController extends Controller
             'trusted_x_forwarded_for'=> $this->nodeInfo->trusted_x_forwarded_for,
             'protocol' => $this->nodeInfo->protocol,
             'tls' => $this->nodeInfo->tls,
-            'tls_settings' => $this->nodeInfo->tls_settings,
+            'tls_settings' => $tlsSettings,
             'encryption' => $this->nodeInfo->encryption,
             'encryption_settings' => $this->nodeInfo->encryption_settings,
             'flow' => $this->nodeInfo->flow,
@@ -74,6 +100,17 @@ class ServerController extends Controller
             'padding_scheme' => $this->nodeInfo->padding_scheme
         ];
 
+        if ($format === ServerRoute::OXRIFT) {
+            $response['trusted_proxies'] = $this->nodeInfo->trusted_proxies ?? [];
+        }
+        if ($this->nodeInfo->protocol === 'tuic') {
+            $settings = $response['network_settings'];
+            $response['network_settings'] = V2nodeTransport::withoutBrutal($settings);
+            if ($request->input('tuic_format') === V2nodeTransport::OXRIFT_FORMAT &&
+                isset($settings['brutal_mbps'])) {
+                $response['oxrift_tuic'] = ['brutal_mbps' => $settings['brutal_mbps']];
+            }
+        }
         if ($this->nodeInfo->protocol === 'mieru') $response = array_merge($response, \App\Services\MieruSettings::nodeConfig($this->nodeInfo));
         if ($this->nodeInfo->protocol === 'naive') {
             $response['quic_congestion_control'] = $this->nodeInfo->congestion_control ?: 'bbr';
@@ -99,18 +136,22 @@ class ServerController extends Controller
             'device_online_min_traffic' => (int)config('v2board.server_device_online_min_traffic', 0)
         ];
 
-        if ($this->nodeInfo['route_id']) {
-            $response['routes'] = $this->serverService->getRoutes($this->nodeInfo['route_id']);
-        }
-
-        $rsp = json_encode($response);
-        $eTag = sha1($rsp);
-
-        // 不使用 abort(304)，避免异常路径
+        $response += $this->serverService->getRoutingConfig(
+            $this->nodeId,
+            $this->nodeInfo->route_id ?? [],
+            $format,
+            $includeDns
+        );
+        $result = response()->json($response);
+        $eTag = sha1($result->getContent());
+        $result->setEtag($eTag);
+        // Older v2node versions send an unquoted tag.
         if ($request->header('If-None-Match') === $eTag) {
-            return response('', 304)->header('ETag', "\"{$eTag}\"");
+            $result->setNotModified();
+        } else {
+            $result->isNotModified($request);
         }
 
-        return response($response)->header('ETag', "\"{$eTag}\"");
+        return $result;
     }
 }

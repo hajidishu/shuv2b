@@ -471,7 +471,7 @@ export async function startFixture({ visual = false, settings = {} } = {}) {
                 return json(res, { data: true });
             }
             if (path === "/server/manage/getNodes")
-                return json(res, { data: store.nodes });
+                return json(res, { data: store.nodes, cloudflare_proxies: ["173.245.48.0/20", "2606:4700::/32"] });
             if (path === "/server/manage/batch") {
                 for (const n of data.nodes) {
                     const row = store.nodes.find(
@@ -601,7 +601,13 @@ export async function startFixture({ visual = false, settings = {} } = {}) {
                                           url.searchParams.get("id") ?? data.id,
                                       ),
                               )
-                            : filtered,
+                            : name === "routes"
+                              ? filtered.map(({ native_config, native_config_yaml, ...route }) => native_config?.routing ? {
+                                  ...route,
+                                  match_count: native_config.routing.rules.length,
+                                  default_outbound: native_config.routing.default_outbound,
+                              } : route)
+                              : filtered,
                     total: filtered.length,
                 });
             }
@@ -644,6 +650,8 @@ export async function startFixture({ visual = false, settings = {} } = {}) {
                     list.push(row);
                 }
                 Object.assign(row, data);
+                if (name === "routes" && typeof data.native_config === "string")
+                    row.native_config_yaml = data.native_config;
                 if (name === "users" && operation === "generate")
                     Object.assign(row, {
                         email: data.email_prefix + "@" + data.email_suffix,

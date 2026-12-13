@@ -7,6 +7,22 @@ import {
 } from "./nodes";
 import type { Field, Row } from "../types";
 
+export const mkcpProtocols = ["vmess", "vless", "trojan"];
+export const mkcpDefaults = {
+    mode: "modern",
+    mtu: 1350,
+    tti_ms: 50,
+    uplink_mb_per_sec: 5,
+    downlink_mb_per_sec: 20,
+    cwnd_multiplier: 1,
+    max_sending_window_bytes: 2097152,
+};
+
+function configValues(value: Row | string | null) {
+    if (!value || typeof value !== "string") return value;
+    try { return JSON.parse(value); } catch { return null; }
+}
+
 // Field order, columns and visibility follow the original per-protocol drawers.
 export function nodeEditorFields(type: string, values: Row): Field[] {
     const isNaive =
@@ -161,10 +177,43 @@ export function nodeEditorFields(type: string, values: Row): Field[] {
             config: mode ? configuration : undefined,
         });
     };
-    const network = (configKey: string) =>
-        field("network", 12, {
-            config: { ...cfg(configKey, "协议配置"), nested: undefined },
+    const isMkcp = type === "v2node" && values.network === "kcp";
+    const settings = configValues(values.network_settings);
+    const alpn = configValues(values.tls_settings)?.alpn;
+    const h3 = values.network === "xhttp" && (settings?.http_version != null
+        ? settings.http_version === "h3"
+        : Number(values.tls) > 0 && alpn?.length === 1 && alpn[0] === "h3");
+    const canProxy = type === "v2node" && !isMkcp &&
+        !h3 &&
+        !(values.protocol === "shadowsocks" && values.network === "http");
+    const acceptProxy = canProxy && [true, 1, "1", "true"].includes(settings?.acceptProxyProtocol);
+    const network = (configKey: string) => {
+        const config: Field = { ...cfg(configKey, "协议配置"), nested: undefined };
+        if (canProxy) {
+            config.nested = [{ key: "acceptProxyProtocol", label: "接收 PROXY Protocol（仅 TCP）", kind: "switch" }];
+            config.help = "仅在上游发送 PROXY Protocol 时开启。开启后无法直连该端口。";
+        }
+        if (isMkcp) {
+            const legacy = (settings: Row) => settings.mode === "legacy";
+            config.jsonDefaults = mkcpDefaults;
+            config.discardHiddenNested = true;
+            config.nested = [
+                { key: "mode", label: "mKCP 模式", kind: "select", options: options("modern", "legacy") },
+                { key: "mtu", label: "MTU（字节）", kind: "number" },
+                { key: "tti_ms", label: "TTI（毫秒）", kind: "number" },
+                { key: "uplink_mb_per_sec", label: "服务端发送容量（MiB/s）", kind: "number" },
+                { key: "downlink_mb_per_sec", label: "服务端接收容量（MiB/s）", kind: "number" },
+                { key: "cwnd_multiplier", label: "拥塞窗口倍数", kind: "number" },
+                { key: "max_sending_window_bytes", label: "最大发送窗口（字节）", kind: "number" },
+                { key: "seed", label: "种子", when: legacy },
+                { key: "header", label: "包头", kind: "select", options: options("none", "srtp", "utp", "wechat_video", "dtls", "wireguard"), when: legacy },
+            ];
+        }
+        return field("network", 12, {
+            config,
+            help: isMkcp ? "mKCP 需要支持此传输的 Oxrift 后端，并开放对应的 UDP 端口。" : undefined,
         });
+    };
     const top = [
         field("name", 8, { placeholder: "请输入节点名称" }),
         field("rate", 4, {
@@ -254,7 +303,7 @@ export function nodeEditorFields(type: string, values: Row): Field[] {
         if (protocol && !["shadowsocks", "mieru"].includes(protocol)) {
             const f = tls("tls_settings");
             f.options = (
-                protocol === "vmess"
+                protocol === "vmess" || (protocol === "vless" && isMkcp)
                     ? [0, 1]
                     : protocol === "vless"
                       ? [0, 1, 2]
@@ -278,38 +327,51 @@ export function nodeEditorFields(type: string, values: Row): Field[] {
         const f = network(
             type === "vmess" ? "networkSettings" : "network_settings",
         );
-        if (type === "v2node" || type === "trojan")
-            f.options = (
+        if (type === "v2node" || type === "trojan") {
+            const transports =
                 protocol === "shadowsocks"
                     ? ["tcp", "http"]
                     : protocol === "trojan"
                       ? ["tcp", "ws", "grpc"]
-                      : ["tcp", "ws", "grpc", "httpupgrade", "xhttp"]
-            ).map((value) => ({
+                      : ["tcp", "ws", "grpc", "http", "httpupgrade", "xhttp"];
+            if (type === "v2node" && mkcpProtocols.includes(protocol))
+                transports.push("kcp");
+            f.options = transports.map((value) => ({
                 value,
                 label: (
                     {
                         tcp: "TCP",
                         ws: "WebSocket",
                         grpc: "gRPC",
-                        http: "HTTP伪装",
+                        http: protocol === "shadowsocks" ? "HTTP伪装" : "HTTP/2",
                         httpupgrade: "HTTPUpgrade",
                         xhttp: "XHTTP",
+                        kcp: "mKCP",
                     } as Row
                 )[value],
             }));
+        }
         result.push(f);
-        if (
-            type === "v2node" &&
-            ["ws", "grpc", "xhttp"].includes(values.network)
-        )
-            result.push(
+        const headers = type === "v2node" && protocol !== "shadowsocks" &&
+            ["ws", "grpc", "http", "httpupgrade", "xhttp"].includes(values.network);
+        if (f.config && (headers || acceptProxy)) {
+            // These are node fields, displayed in the drawer but kept outside network_settings.
+            const forwarding: Field[] = [];
+            if (headers) forwarding.push(
                 field("trusted_x_forwarded_for", 12, {
-                    label: "信任的XFF头部(获取真实IP)",
-                    placeholder:
-                        "常见头部:X-Forwarded-For CF-Connecting-IP X-Real-IP",
+                    placeholder: "例如 CF-Connecting-IP、X-Forwarded-For",
+                    help: "按填写顺序读取。反代须覆盖单值头。使用 X-Forwarded-For 时请列出各级可信代理。",
                 }),
             );
+            const empty = !String(values.trusted_proxies ?? "").trim();
+            const warning = acceptProxy ? "启用 PROXY Protocol 却未配置可信代理时，Oxrift 将拒绝加载节点。"
+                : "未配置可信代理时，Oxrift 会忽略转发头。";
+            forwarding.push(field("trusted_proxies", 12, {
+                help: (empty ? warning : "仅填写实际代理出口，每行一个 IP 或 CIDR。") +
+                    "Oxrift 本地 trusted_proxies（含空列表）优先于面板。",
+            }));
+            f.config.drawerFields = forwarding;
+        }
     }
     if (isMieru) {
         for (const port of ports) {
@@ -389,6 +451,12 @@ export function nodeEditorFields(type: string, values: Row): Field[] {
             field("congestion_control", 6, { label: "拥塞控制算法" }),
             yesNo("zero_rtt_handshake"),
         );
+    if (type === "v2node" && protocol === "tuic") {
+        result.push(field("tuic_brutal", 6, {
+            help: "支持 TUIC Brutal 的 Oxrift 使用此设置。客户端沿用上方的拥塞控制算法。",
+        }));
+        if (values.tuic_brutal) result.push(field("brutal_mbps", 18));
+    }
     if (protocol === "hysteria2" || type === "hysteria") {
         result.push(
             field("obfs", 6, {
@@ -494,7 +562,7 @@ export function nodeEditorFields(type: string, values: Row): Field[] {
                       }
                     : undefined,
             }),
-            field("flow", 12, { label: "XTLS流控算法" }),
+            ...(isMkcp ? [] : [field("flow", 12, { label: "XTLS流控算法" })]),
         );
     if (type === "vmess")
         result.push(
@@ -509,11 +577,15 @@ export function nodeEditorFields(type: string, values: Row): Field[] {
                 href: "https://docs.v2board.com/use/node.html#父节点与子节点关系",
             },
         }),
-        field("route_id", 12, { label: "路由组", placeholder: "请选择路由组" }),
+        field("route_id", 12, {
+            label: "路由组",
+            placeholder: "请选择路由组",
+            help: type === "v2node" ? "Oxrift 按选择顺序合并策略。移除再选可以调整顺序。" : undefined,
+        }),
     );
     return result;
 }
 
 export function nodeSubmissionFields(fields: Field[]): Field[] {
-    return fields.flatMap((f) => (f.config ? [f, f.config] : [f]));
+    return fields.flatMap((f) => f.config ? [f, f.config, ...(f.config.drawerFields ?? [])] : [f]);
 }

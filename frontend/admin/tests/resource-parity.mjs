@@ -452,6 +452,7 @@ try {
         await input("匹配值").fill("example.com\ndomain:example.com");
         await input("DNS服务器").fill("1.1.1.1");
         const dns = await save("/server/route/save");
+        assert.equal(dns.format, "xray");
         assert.equal(dns.action, "dns");
         assert.equal(dns.action_value, "1.1.1.1");
         assert.deepEqual(dns.match, ["example.com", "domain:example.com"]);
@@ -494,6 +495,108 @@ try {
             protocol: "freedom",
             settings: {},
         });
+    });
+
+
+    await run("oxrift-yaml-highlights-and-saves-advisories-in-the-existing-form", async () => {
+        await page.route("**/server/route/diagnose", (route) => {
+            const text = route.request().postDataJSON().native_config;
+            return route.fulfill({
+                json: { data: text.includes("outbound: missing") ? [
+                    { path: ["routing", "rules", 0, "outbound"], severity: "error", message: "请引用已定义的出站。" },
+                    { path: ["routing", "rules", 0, "future"], severity: "warning", message: "面板无法识别此字段。" },
+                ] : [] },
+            });
+        });
+        await page.getByRole("button", { name: "添加路由", exact: true }).click();
+        await input("备注").fill("Oxrift policy");
+        await select("路由格式", "Oxrift");
+        const yaml = editor().getByRole("textbox", { name: "Oxrift 路由配置（YAML）", exact: true });
+        await yaml.waitFor();
+        const readYaml = async () => (await yaml.locator(".cm-line").allTextContents()).join("\n");
+        const template = "routing:\n  rules: []";
+        const dnsTemplate = "dns:\n  default_nameserver: local\n  nameserver:\n    local: system";
+        assert.equal(await readYaml(), template);
+        assert.equal(await yaml.locator(".cm-placeholder").count(), 0);
+        assert.equal(await yaml.evaluate(() => getSelection()?.toString()), "");
+        assert.equal(await field("动作").count(), 0);
+        assert.equal(await field("配置版块").count(), 0);
+        assert.equal(await editor().locator(".cm-editor").count(), 1);
+        assert.equal(await editor().getByRole("button", { name: "添加规则" }).count(), 0);
+        const policy = [
+            "# Configure the node",
+            "schema_version: 1",
+            "routing:",
+            "  resolve_destination: true",
+            "  default_outbound: direct",
+            "  rules:",
+            "    - match: {domain_suffixes: ['ads.example.test']}",
+            "      outbound: missing",
+            "      future: keep",
+        ].join("\n");
+        await yaml.fill(policy);
+        assert.equal(await readYaml(), policy);
+        await select("路由格式", "Xray（原版 v2node）");
+        await select("路由格式", "Oxrift");
+        await yaml.waitFor();
+        assert.equal(await readYaml(), policy);
+        await yaml.locator(".oxrift-yaml-error").getByText("missing", { exact: true }).waitFor();
+        await yaml.locator(".oxrift-yaml-warning").getByText("future", { exact: true }).waitFor();
+        const color = (text) => yaml.getByText(text, { exact: true }).evaluate((tag) => getComputedStyle(tag).color);
+        assert.equal(await color("schema_version"), "rgb(20, 94, 168)");
+        assert.equal(await color("# Configure the node"), "rgb(75, 118, 59)");
+        assert.equal(await color("1"), "rgb(112, 66, 181)");
+        assert.equal(await color("true"), "rgb(8, 124, 135)");
+        assert.equal(await color("missing"), "rgb(189, 25, 35)");
+        assert.equal(await color("future"), "rgb(146, 88, 0)");
+        await yaml.getByText("missing", { exact: true }).hover();
+        await page.getByText("请引用已定义的出站。", { exact: true }).waitFor();
+        const payload = await save("/server/route/save");
+        assert.equal(payload.format, "oxrift-v1");
+        assert.equal(payload.section, undefined);
+        assert.equal(payload.action, undefined);
+        assert.equal(payload.native_config, policy);
+
+        const row = page.getByRole("row").filter({ hasText: "Oxrift policy" });
+        await row.getByText("Oxrift", { exact: true }).waitFor();
+        await row.getByText("编辑", { exact: true }).click();
+        await yaml.getByText("# Configure the node", { exact: true }).waitFor();
+        assert.equal(await readYaml(), policy);
+        const error = "Oxrift 路由 YAML 第 7 行格式有误。";
+        const invalid = policy + "\nschema_version: 2";
+        await page.route("**/server/route/save", (route) => route.fulfill({
+            status: 422,
+            json: { message: error, errors: { native_config: [error] } },
+        }), { times: 1 });
+        await yaml.fill(invalid);
+        await yaml.locator(".oxrift-yaml-error").filter({ hasText: /^schema_version$/ }).waitFor();
+        await editor().getByRole("button", { name: "保存", exact: true }).click();
+        await editor().locator(".ant-alert-message").getByText(error, { exact: true }).waitFor();
+        assert.equal(await readYaml(), invalid);
+        const corrected = policy.replace("outbound: missing", "outbound: direct");
+        await yaml.fill(corrected);
+        await yaml.locator(".oxrift-yaml-error").first().waitFor({ state: "detached" });
+        const edited = await save("/server/route/save");
+        assert.equal(edited.native_config, corrected);
+
+        await page.getByRole("button", { name: "添加路由", exact: true }).click();
+        await input("备注").fill("Oxrift starter template");
+        await select("路由格式", "Oxrift");
+        await yaml.waitFor();
+        await yaml.fill(dnsTemplate);
+        const starter = await save("/server/route/save");
+        assert.equal(starter.section, undefined);
+        assert.equal(starter.native_config, dnsTemplate);
+        const dnsRow = page.getByRole("row").filter({ hasText: "Oxrift starter template" });
+        await dnsRow.getByText("编辑", { exact: true }).click();
+        await yaml.waitFor();
+        assert.equal(await readYaml(), dnsTemplate);
+        const mixed = dnsTemplate + "\nrouting:\n  sniff:\n    enabled: true";
+        await yaml.fill(mixed);
+        const combined = await save("/server/route/save");
+        assert.equal(combined.native_config, mixed);
+        assert.equal(combined.section, undefined);
+        await page.unroute("**/server/route/diagnose");
     });
 
     await run("tickets-created-at-column", async () => {

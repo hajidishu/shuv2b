@@ -4,6 +4,9 @@ namespace App\Http\Controllers\V1\Admin\Server;
 
 use App\Http\Controllers\Controller;
 use App\Models\ServerV2node;
+use App\Services\OxriftRouteComposition;
+use App\Services\V2nodeForwarding;
+use App\Services\V2nodeTransport;
 use Illuminate\Http\Request;
 use ParagonIE_Sodium_Compat as SodiumCompat;
 use App\Utils\Helper;
@@ -12,6 +15,9 @@ class V2nodeController extends Controller
 {
     public function save(Request $request)
     {
+        $protocol = $request->input('protocol');
+        $networks = 'tcp,ws,grpc,http,httpupgrade,xhttp';
+        if (in_array($protocol, V2nodeTransport::MKCP_PROTOCOLS, true)) $networks .= ',kcp,mkcp';
         $params = $request->validate([
             'group_id' => 'required',
             'route_id' => 'nullable|array',
@@ -25,9 +31,10 @@ class V2nodeController extends Controller
             'tls' => 'required|in:0,1,2',
             'tls_settings' => 'nullable|array',
             'flow' => 'nullable|in:xtls-rprx-vision',
-            'network' => $request->input('protocol') === 'naive' ? 'nullable|in:tcp,udp' : ($request->input('protocol') === 'mieru' ? 'required|in:tcp,udp' : 'required|in:tcp,ws,grpc,http,httpupgrade,xhttp'),
+            'network' => $protocol === 'naive' ? 'nullable|in:tcp,udp' : ($protocol === 'mieru' ? 'required|in:tcp,udp' : 'required|in:' . $networks),
             'network_settings' => 'nullable|array',
-            'trusted_x_forwarded_for' => 'nullable|array',
+            'trusted_x_forwarded_for' => 'nullable|array|max:32',
+            'trusted_proxies' => 'nullable|array|max:512',
             'encryption' => 'nullable',
             'encryption_settings' => 'nullable|array',
             'disable_sni' => 'required|in:0,1',
@@ -45,6 +52,12 @@ class V2nodeController extends Controller
             'show' => 'nullable|in:0,1',
             'sort' => 'nullable'
         ]);
+        if (V2nodeTransport::isMkcp($params['network'] ?? null)) {
+            $params = V2nodeTransport::normalizeMkcp($params);
+        }
+        if ($params['protocol'] === 'tuic' && isset($params['network_settings'])) {
+            $params['network_settings'] = V2nodeTransport::normalizeTuic($params['network_settings']);
+        }
         if ($params['protocol'] === 'naive') $params = \App\Services\NaiveSettings::normalize($params);
         if ($params['protocol'] === 'mieru') $params = \App\Services\MieruSettings::normalize($params);
         if ($params['protocol'] == 'anytls' && $params['tls'] === 0) {
@@ -147,13 +160,6 @@ class V2nodeController extends Controller
                 $params['tls_settings']['pinned_peer_cert_sha256'] = $tlsPin;
             }
         }
-        if (isset($params['network_settings'])) {
-            $ns = $params['network_settings'];
-            if (isset($ns['acceptProxyProtocol'])) {
-                $ns['acceptProxyProtocol'] = filter_var($ns['acceptProxyProtocol'], FILTER_VALIDATE_BOOLEAN);
-            }
-            $params['network_settings'] = $ns;
-        }
         if ($params['network'] != 'tcp' && isset($params['encryption']) && $params['encryption'] != 'mlkem768x25519plus') {
             $params['flow'] = null;
         }
@@ -239,6 +245,11 @@ class V2nodeController extends Controller
             if (!$server) {
                 abort(500, '服务器不存在');
             }
+            if (array_key_exists('route_id', $params) &&
+                array_map('intval', $params['route_id'] ?? []) !== array_map('intval', $server->route_id ?? [])) {
+                OxriftRouteComposition::validateBinding($params['route_id'] ?? []);
+            }
+            $params = V2nodeForwarding::normalize($params, $server);
             try {
                 $server->update($params);
             } catch (\Exception $e) {
@@ -249,6 +260,8 @@ class V2nodeController extends Controller
             ]);
         }
 
+        OxriftRouteComposition::validateBinding($params['route_id'] ?? []);
+        $params = V2nodeForwarding::normalize($params);
         if (!ServerV2node::create($params)) {
             abort(500, '创建失败');
         }

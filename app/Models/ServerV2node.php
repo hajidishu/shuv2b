@@ -18,6 +18,7 @@ class ServerV2node extends Model
         'tls_settings' => 'array',
         'network_settings' => 'array',
         'trusted_x_forwarded_for' => 'array',
+        'trusted_proxies' => 'array',
         'encryption_settings' => 'array',
         'padding_scheme' => 'array',
     ];

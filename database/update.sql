@@ -985,3 +985,11 @@ CREATE TABLE `v2_telegram_action` (
 ALTER TABLE `v2_user`
     ADD `register_ip` varchar(45) DEFAULT NULL,
     ADD INDEX `v2_user_register_ip_index` (`register_ip`);
+
+ALTER TABLE `v2_server_route`
+    ADD `format` varchar(16) NOT NULL DEFAULT 'xray',
+    ADD `native_config` longtext DEFAULT NULL,
+    ADD `native_config_yaml` longtext DEFAULT NULL;
+
+ALTER TABLE `v2_server_v2node`
+    ADD `trusted_proxies` text DEFAULT NULL;

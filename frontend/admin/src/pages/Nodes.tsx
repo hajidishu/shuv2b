@@ -105,11 +105,12 @@ export default function Nodes() {
             ? protocolFields[types[0]].filter(
                   (f) =>
                       types[0] !== "v2node" ||
-                      chosen.every((n) =>
-                          nodeSubmissionFields(
-                              nodeEditorFields(n.type, n),
-                          ).some((visible) => visible.key === f.key),
-                      ),
+                      (!["tuic_brutal", "brutal_mbps"].includes(f.key) &&
+                          chosen.every((n) =>
+                              nodeSubmissionFields(
+                                  nodeEditorFields(n.type, n),
+                              ).some((visible) => visible.key === f.key),
+                          )),
               )
             : []),
     ];
@@ -117,7 +118,7 @@ export default function Nodes() {
         .filter((f) => patchKeys.includes(f.key))
         .map((f) => ({
             ...f,
-            required: !["parent_id", "route_id", "tags", "sort"].includes(
+            required: !["parent_id", "route_id", "tags", "sort", "trusted_proxies", "trusted_x_forwarded_for"].includes(
                 f.key,
             ),
             default: undefined,
@@ -605,6 +606,7 @@ export default function Nodes() {
                 <NodeEditor
                     key={nodeKey(editing)}
                     node={editing}
+                    cloudflare={resource.response.cloudflare_proxies}
                     references={{
                         ...refs,
                         parents: ordered.filter(
